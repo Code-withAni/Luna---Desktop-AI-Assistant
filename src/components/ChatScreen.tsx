@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useChatStore } from "@/stores/chatStore";
 import { useChatWebSocket } from "@/hooks/useChatWebSocket";
@@ -7,6 +7,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { ChatArea } from "@/components/ChatArea";
 import { ChatInput } from "@/components/ChatInput";
 import { ConnectionStatus } from "@/components/ConnectionStatus";
+import { MemoriesView } from "@/components/MemoriesView";
 import type { UserSettings } from "@/lib/api";
 
 interface ChatScreenProps {
@@ -14,6 +15,7 @@ interface ChatScreenProps {
 }
 
 export function ChatScreen({ settings }: ChatScreenProps) {
+  const [view, setView] = useState<"chat" | "memories">("chat");
   const {
     activeConversationId,
     setActiveConversation,
@@ -37,13 +39,18 @@ export function ChatScreen({ settings }: ChatScreenProps) {
   const handleNewChat = (id: string) => {
     setActiveConversation(id);
     setMessages([]);
+    setView("chat");
   };
 
   const isDisabled = connectionState !== "connected" || !activeConversationId;
 
+  if (view === "memories") {
+    return <MemoriesView onBack={() => setView("chat")} />;
+  }
+
   return (
     <div className="h-screen flex overflow-hidden bg-background">
-      <Sidebar onNewChat={handleNewChat} />
+      <Sidebar onNewChat={handleNewChat} onMemories={() => setView("memories")} />
 
       <div className="flex-1 flex flex-col relative">
         <ConnectionStatus />

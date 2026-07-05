@@ -126,3 +126,33 @@ export async function pingAi(): Promise<{ status: string; model?: string }> {
   if (!res.ok) throw new Error("AI unreachable");
   return res.json();
 }
+
+export interface Memory {
+  id: string;
+  content: string;
+  category: string;
+  conversation_id: string;
+  created_at: string;
+}
+
+export async function listMemories(): Promise<Memory[]> {
+  const res = await fetch(`${BACKEND_URL}/memories`);
+  if (!res.ok) throw new Error("Failed to fetch memories");
+  return res.json();
+}
+
+export async function deleteMemory(id: string): Promise<void> {
+  const res = await fetch(`${BACKEND_URL}/memories/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error("Failed to delete memory");
+}
+
+export async function clearAllMemories(): Promise<void> {
+  const res = await fetch(`${BACKEND_URL}/memories`, { method: "DELETE" });
+  if (!res.ok) throw new Error("Failed to clear memories");
+}
+
+export async function deleteMemoriesByCategory(category: string): Promise<{ deleted: number }> {
+  const res = await fetch(`${BACKEND_URL}/memories?category=${encodeURIComponent(category)}`, { method: "DELETE" });
+  if (!res.ok) throw new Error("Failed to delete memories");
+  return res.json();
+}

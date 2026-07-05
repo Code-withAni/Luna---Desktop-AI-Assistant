@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { Plus, MessageSquare, Trash2, Menu, X } from "lucide-react";
+import { Plus, MessageSquare, Trash2, Menu, X, Brain } from "lucide-react";
 import {
   listConversations,
   createConversation,
@@ -23,9 +23,10 @@ import type { Conversation } from "@/lib/api";
 
 interface SidebarProps {
   onNewChat: (id: string) => void;
+  onMemories: () => void;
 }
 
-export function Sidebar({ onNewChat }: SidebarProps) {
+export function Sidebar({ onNewChat, onMemories }: SidebarProps) {
   const queryClient = useQueryClient();
   const {
     activeConversationId,
@@ -74,7 +75,7 @@ export function Sidebar({ onNewChat }: SidebarProps) {
 
   const sidebarContent = (
     <div className="h-full flex flex-col">
-      <div className="p-3">
+      <div className="p-3 space-y-1">
         <Button
           variant="outline"
           className="w-full justify-start gap-2"
@@ -83,6 +84,14 @@ export function Sidebar({ onNewChat }: SidebarProps) {
         >
           <Plus className="w-4 h-4" />
           New Chat
+        </Button>
+        <Button
+          variant="ghost"
+          className="w-full justify-start gap-2 text-muted-foreground hover:text-foreground"
+          onClick={onMemories}
+        >
+          <Brain className="w-4 h-4" />
+          Memories
         </Button>
       </div>
       <Separator />

@@ -1,24 +1,4 @@
-"""
-WebSocket Chat Protocol
-=======================
-Endpoint: ws://localhost:8020/ws/chat
-
-Requires LM Studio running at http://localhost:1234 with model loaded.
-
-Client -> Server (JSON):
-  { "type": "message", "conversation_id": "<uuid>", "content": "...", "attachments": [...] }
-
-Server -> Client (JSON, streaming):
-  { "type": "token",  "content": "Hello" }
-  { "type": "token",  "content": " world" }
-  { "type": "done",   "conversation_id": "...", "message_id": "..." }
-
-Server -> Client (JSON, errors):
-  { "type": "error",  "code": "lm_studio_unavailable", "message": "..." }
-  { "type": "error",  "code": "model_not_found",       "message": "..." }
-  { "type": "error",  "code": "invalid_message",    "message": "..." }
-"""
-
+import asyncio
 import json
 import uuid
 from datetime import datetime, timezone
@@ -28,7 +8,7 @@ def _utcnow():
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from database.sqlite import SessionLocal, Conversation, Message, UserSetting
-from services.llm_service import stream_chat
+from services.llm_service import build_graph, GraphState
 
 router = APIRouter()
 
@@ -37,7 +17,6 @@ def _get_assistant_name(db) -> str:
     row = db.query(UserSetting).filter(UserSetting.key == "onboarding").first()
     if not row:
         return "Luna"
-    import json
     data = json.loads(row.value)
     return data.get("assistant_name", "Luna")
 
@@ -119,12 +98,46 @@ async def websocket_chat(websocket: WebSocket):
             db.refresh(assistant_msg)
 
             assistant_name = _get_assistant_name(db)
+
+            queue: asyncio.Queue = asyncio.Queue()
+            graph = build_graph()
+
+            state: GraphState = {
+                "messages": history,
+                "assistant_name": assistant_name,
+                "memory_context": "",
+                "stream_queue": queue,
+                "response_text": "",
+                "conversation_id": conversation_id,
+                "extracted": None,
+            }
+
+            graph_task = asyncio.create_task(graph.ainvoke(state))
+
             collected = []
+            error_occurred = False
             try:
-                async for token in stream_chat(history, assistant_name):
-                    await websocket.send_json({"type": "token", "content": token})
-                    collected.append(token)
-            except ConnectionError as e:
+                while True:
+                    item = await queue.get()
+                    if item is None:
+                        break
+                    if isinstance(item, dict) and "error" in item:
+                        await websocket.send_json({
+                            "type": "error",
+                            "code": "lm_studio_unavailable",
+                            "message": item["error"],
+                        })
+                        db.delete(assistant_msg)
+                        db.commit()
+                        error_occurred = True
+                        break
+                    await websocket.send_json({
+                        "type": "token",
+                        "content": item,
+                        "conversation_id": conversation_id,
+                    })
+                    collected.append(item)
+            except Exception as e:
                 await websocket.send_json({
                     "type": "error",
                     "code": "lm_studio_unavailable",
@@ -132,15 +145,10 @@ async def websocket_chat(websocket: WebSocket):
                 })
                 db.delete(assistant_msg)
                 db.commit()
-                continue
-            except RuntimeError as e:
-                await websocket.send_json({
-                    "type": "error",
-                    "code": "model_not_found",
-                    "message": str(e),
-                })
-                db.delete(assistant_msg)
-                db.commit()
+                error_occurred = True
+
+            if error_occurred:
+                graph_task.cancel()
                 continue
 
             full_text = "".join(collected)
@@ -155,14 +163,22 @@ async def websocket_chat(websocket: WebSocket):
                     if cutoff == -1:
                         cutoff = 80
                     title = content[:cutoff] + "..."
-                db.commit()
 
             await websocket.send_json({
                 "type": "done",
                 "conversation_id": conversation_id,
                 "message_id": assistant_msg.id,
             })
+
+            asyncio.create_task(_wait_for_graph_completion(graph_task))
     except WebSocketDisconnect:
         pass
     finally:
         db.close()
+
+
+async def _wait_for_graph_completion(task: asyncio.Task):
+    try:
+        await task
+    except BaseException:
+        pass

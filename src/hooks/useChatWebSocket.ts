@@ -23,25 +23,31 @@ export function useChatWebSocket() {
       onConnectionChange: (connected) => {
         setConnectionState(connected ? "connected" : "connecting");
       },
-      onToken: (token) => {
-        const convId = streamingConvIdRef.current;
-        if (convId) appendToken(convId, token);
+      onToken: (token, convId) => {
+        const id = convId || streamingConvIdRef.current;
+        if (id) appendToken(id, token);
       },
       onDone: (convId, msgId) => {
         setIsStreaming(convId, false);
-        const fullContent = useChatStore.getState().streamingContents[convId] || "";
-        const assistantMsg: MessageData = {
-          id: msgId,
-          conversation_id: convId,
-          role: "assistant",
-          content: fullContent,
-          attachments: [],
-          created_at: new Date().toISOString(),
-        };
-        addMessage(assistantMsg);
+        const activeId = useChatStore.getState().activeConversationId;
+        if (convId === activeId) {
+          const fullContent = useChatStore.getState().streamingContents[convId] || "";
+          const assistantMsg: MessageData = {
+            id: msgId,
+            conversation_id: convId,
+            role: "assistant",
+            content: fullContent,
+            attachments: [],
+            created_at: new Date().toISOString(),
+          };
+          addMessage(assistantMsg);
+        }
         setStreamingContent(convId, "");
-        streamingConvIdRef.current = null;
+        if (streamingConvIdRef.current === convId) {
+          streamingConvIdRef.current = null;
+        }
         queryClient.invalidateQueries({ queryKey: ["conversations"] });
+        queryClient.invalidateQueries({ queryKey: ["conversation", convId] });
       },
       onError: (code: WsErrorCode, message: string) => {
         const convId = streamingConvIdRef.current;
@@ -49,7 +55,6 @@ export function useChatWebSocket() {
           setIsStreaming(convId, false);
           setStreamingContent(convId, "");
         }
-        streamingConvIdRef.current = null;
         if (code === "lm_studio_unavailable") {
           setConnectionError(
             "LM Studio is not available. Please ensure it is running on http://localhost:1234",

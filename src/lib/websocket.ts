@@ -6,6 +6,7 @@ export type WsErrorCode = "lm_studio_unavailable" | "model_not_found" | "invalid
 export interface WsTokenMessage {
   type: "token";
   content: string;
+  conversation_id?: string;
 }
 
 export interface WsDoneMessage {
@@ -38,7 +39,7 @@ export interface SendMessage {
 }
 
 export type WsEventHandler = {
-  onToken?: (token: string) => void;
+  onToken?: (token: string, convId?: string) => void;
   onDone?: (convId: string, msgId: string) => void;
   onError?: (code: WsErrorCode, message: string) => void;
   onConnectionChange?: (connected: boolean) => void;
@@ -81,7 +82,7 @@ export class ChatWebSocket {
         const data = JSON.parse(event.data) as WsMessage;
         switch (data.type) {
           case "token":
-            this.handlers.onToken?.(data.content);
+            this.handlers.onToken?.(data.content, data.conversation_id);
             break;
           case "done":
             this.handlers.onDone?.(data.conversation_id, data.message_id);
