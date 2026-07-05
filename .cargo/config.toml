@@ -1,0 +1,10 @@
+[target.x86_64-pc-windows-msvc]
+linker = "D:\\msys2\\ucrt64\\bin\\lld-link.exe"
+rustflags = ["-C", "link-args=/NOLOGO /noentry /LIBPATH:D:\\msys2\\ucrt64\\lib"]
+
+[target.x86_64-pc-windows-gnu]
+linker = "D:\\mingw64\\mingw64\\bin\\x86_64-w64-mingw32-gcc.exe"
+rustflags = ["-C", "link-arg=-fuse-ld=lld", "-C", "link-arg=-Wl,--stack,16777216", "-C", "link-arg=-Wl,--exclude-all-symbols"]
+
+[build]
+target = "x86_64-pc-windows-gnu"

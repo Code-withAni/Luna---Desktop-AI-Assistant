@@ -1,0 +1,14 @@
+node_modules/
+target/
+dist/
+__pycache__/
+.venv/
+*.db
+backend/data/
+.pytest_cache/
+*.pyc
+.env
+.vite/
+*.egg-info/
+src-tauri/gen/
+src-tauri/target/
