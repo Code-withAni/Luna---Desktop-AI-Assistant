@@ -156,3 +156,42 @@ export async function deleteMemoriesByCategory(category: string): Promise<{ dele
   if (!res.ok) throw new Error("Failed to delete memories");
   return res.json();
 }
+
+export interface Reminder {
+  id: string;
+  content: string;
+  due_at: string | null;
+  created_at: string;
+  completed: string | null;
+}
+
+export async function listReminders(): Promise<Reminder[]> {
+  const res = await fetch(`${BACKEND_URL}/reminders`);
+  if (!res.ok) throw new Error("Failed to fetch reminders");
+  return res.json();
+}
+
+export async function createReminder(content: string, dueAt?: string): Promise<Reminder> {
+  const res = await fetch(`${BACKEND_URL}/reminders`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content, due_at: dueAt ?? null }),
+  });
+  if (!res.ok) throw new Error("Failed to create reminder");
+  return res.json();
+}
+
+export async function updateReminder(id: string, data: { content?: string; completed?: boolean }): Promise<Reminder> {
+  const res = await fetch(`${BACKEND_URL}/reminders/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Error("Failed to update reminder");
+  return res.json();
+}
+
+export async function deleteReminder(id: string): Promise<void> {
+  const res = await fetch(`${BACKEND_URL}/reminders/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error("Failed to delete reminder");
+}

@@ -3,7 +3,7 @@ import { WifiOff } from "lucide-react";
 import { useChatStore } from "@/stores/chatStore";
 
 export function ConnectionStatus() {
-  const { connectionState } = useChatStore();
+  const { connectionState, connectionError } = useChatStore();
 
   if (connectionState === "connected") return null;
 
@@ -22,7 +22,7 @@ export function ConnectionStatus() {
         ) : (
           <>
             <WifiOff className="w-4 h-4" />
-            <span>Unable to connect. Check that LM Studio is running.</span>
+            <span>{connectionError ?? "Unable to connect. Check that LM Studio is running."}</span>
           </>
         )}
       </div>

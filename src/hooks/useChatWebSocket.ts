@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import { ChatWebSocket, type WsErrorCode } from "@/lib/websocket";
 import { useChatStore } from "@/stores/chatStore";
 import { useQueryClient } from "@tanstack/react-query";
@@ -7,28 +7,19 @@ import type { MessageData } from "@/lib/api";
 export function useChatWebSocket() {
   const wsRef = useRef<ChatWebSocket | null>(null);
   const streamingConvIdRef = useRef<string | null>(null);
-  const {
-    setConnectionState,
-    setConnectionError,
-    setIsStreaming,
-    appendToken,
-    setStreamingContent,
-    addMessage,
-    clearPendingAttachments,
-  } = useChatStore();
   const queryClient = useQueryClient();
 
   useEffect(() => {
     const ws = new ChatWebSocket({
       onConnectionChange: (connected) => {
-        setConnectionState(connected ? "connected" : "connecting");
+        useChatStore.getState().setConnectionState(connected ? "connected" : "connecting");
       },
       onToken: (token, convId) => {
         const id = convId || streamingConvIdRef.current;
-        if (id) appendToken(id, token);
+        if (id) useChatStore.getState().appendToken(id, token);
       },
       onDone: (convId, msgId) => {
-        setIsStreaming(convId, false);
+        useChatStore.getState().setIsStreaming(convId, false);
         const activeId = useChatStore.getState().activeConversationId;
         if (convId === activeId) {
           const fullContent = useChatStore.getState().streamingContents[convId] || "";
@@ -40,31 +31,53 @@ export function useChatWebSocket() {
             attachments: [],
             created_at: new Date().toISOString(),
           };
-          addMessage(assistantMsg);
+          useChatStore.getState().addMessage(assistantMsg);
         }
-        setStreamingContent(convId, "");
+        useChatStore.getState().setStreamingContent(convId, "");
         if (streamingConvIdRef.current === convId) {
           streamingConvIdRef.current = null;
         }
         queryClient.invalidateQueries({ queryKey: ["conversations"] });
         queryClient.invalidateQueries({ queryKey: ["conversation", convId] });
+        queryClient.invalidateQueries({ queryKey: ["reminders"] });
       },
       onError: (code: WsErrorCode, message: string) => {
         const convId = streamingConvIdRef.current;
         if (convId) {
-          setIsStreaming(convId, false);
-          setStreamingContent(convId, "");
+          useChatStore.getState().setIsStreaming(convId, false);
+          useChatStore.getState().setStreamingContent(convId, "");
         }
         if (code === "lm_studio_unavailable") {
-          setConnectionError(
+          useChatStore.getState().setConnectionError(
             "LM Studio is not available. Please ensure it is running on http://localhost:1234",
           );
         } else if (code === "model_not_found") {
-          setConnectionError(
+          useChatStore.getState().setConnectionError(
             "Model not found. Make sure 'qwen3-4b-instruct-2507' is loaded in LM Studio",
           );
         } else {
-          setConnectionError(message);
+          useChatStore.getState().setConnectionError(message);
+        }
+      },
+      onActionProposed: (actionId, actionType, description, params) => {
+        useChatStore.getState().setPendingAction({ actionId, actionType, description, params });
+      },
+      onActionResult: (_actionId, actionType, _success, message, _data) => {
+        const activeId = useChatStore.getState().activeConversationId;
+        if (activeId) {
+          const resultMsg: MessageData = {
+            id: crypto.randomUUID(),
+            conversation_id: activeId,
+            role: "assistant",
+            content: message,
+            attachments: [],
+            created_at: new Date().toISOString(),
+          };
+          useChatStore.getState().addMessage(resultMsg);
+        }
+        useChatStore.getState().clearPendingAction();
+        if (actionType === "create_reminder") {
+          queryClient.invalidateQueries({ queryKey: ["reminders"] });
         }
       },
     });
@@ -78,7 +91,7 @@ export function useChatWebSocket() {
     };
   }, []);
 
-  const sendMessage = (content: string) => {
+  const sendMessage = useCallback((content: string) => {
     const ws = wsRef.current;
     const convId = useChatStore.getState().activeConversationId;
     const attachments = useChatStore.getState().pendingAttachments;
@@ -102,12 +115,19 @@ export function useChatWebSocket() {
         attachments: [...attachments],
         created_at: new Date().toISOString(),
       };
-      addMessage(userMsg);
-      clearPendingAttachments();
-      setIsStreaming(convId, true);
-      setStreamingContent(convId, "");
+      useChatStore.getState().addMessage(userMsg);
+      useChatStore.getState().clearPendingAttachments();
+      useChatStore.getState().setIsStreaming(convId, true);
+      useChatStore.getState().setStreamingContent(convId, "");
     }
-  };
+  }, []);
 
-  return { sendMessage };
+  const sendConfirm = useCallback((actionId: string, approved: boolean) => {
+    wsRef.current?.send({ type: "action_confirm", action_id: actionId, approved });
+    if (!approved) {
+      useChatStore.getState().clearPendingAction();
+    }
+  }, []);
+
+  return { sendMessage, sendConfirm };
 }

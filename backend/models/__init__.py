@@ -55,3 +55,23 @@ class UploadResponse(BaseModel):
     mime_type: str
     size: int
     preview_text: str
+
+
+class ReminderCreate(BaseModel):
+    content: str
+    due_at: Optional[str] = None
+
+
+class ReminderUpdate(BaseModel):
+    content: Optional[str] = None
+    completed: Optional[bool] = None
+
+
+class ReminderResponse(BaseModel):
+    id: str
+    content: str
+    due_at: Optional[datetime] = None
+    created_at: datetime
+    completed: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}

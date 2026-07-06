@@ -14,6 +14,7 @@ from routers.onboarding import router as onboarding_router
 from routers.conversations import router as conversations_router
 from routers.uploads import router as uploads_router
 from routers.memories import router as memories_router
+from routers.reminders import router as reminders_router
 from database.sqlite import init_db
 from database.lancedb import init_lancedb
 
@@ -46,6 +47,7 @@ app.include_router(onboarding_router)
 app.include_router(conversations_router)
 app.include_router(uploads_router)
 app.include_router(memories_router)
+app.include_router(reminders_router)
 
 
 if __name__ == "__main__":

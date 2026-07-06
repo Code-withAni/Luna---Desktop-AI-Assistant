@@ -158,6 +158,82 @@ async def _extraction_llm_call(prompt: str) -> str:
         return ""
 
 
+INTENT_PROMPT = (
+    "You are an intent classifier. Given a user message, determine what the user wants to do.\n\n"
+    "Respond with valid JSON only, no other text:\n"
+    '{"intent": "<intent_type>", "params": {...}, "needs_clarification": ["list", "of", "missing", "fields"]}\n\n'
+    "Intent types:\n"
+    '- "chat": General conversation, questions, greetings, chit-chat, or anything not matching the task types below\n'
+    '- "create_note": User wants to create a note, write something down, save a file\n'
+    '- "create_reminder": User wants to set a reminder or to-do item\n'
+    '- "search_files": User wants to find a file on their computer\n'
+    '- "launch_app": User wants to open an application\n'
+    '- "create_excel": User wants to create an Excel spreadsheet file\n'
+    '- "summarize_document": User wants to summarize an uploaded document or file\n\n'
+    "For create_note, extract params:\n"
+    '  {"title": "<note title>", "content": "<note content>"}\n\n'
+    "For create_excel, extract params:\n"
+    '  {"filename": "<file name (without .xlsx)>", "headers": "<comma-separated column names>", "rows": "<each row on a new line, cells comma-separated>"}\n\n'
+    "For create_reminder, extract params:\n"
+    '  {"content": "<what to remind>", "due_at": "<when (optional, ISO 8601 format e.g. 2025-12-25T14:00:00 or 2025-12-25, or empty string if none)>"}\n\n'
+    "For search_files, extract params:\n"
+    '  {"query": "<filename or content to search>"}\n\n'
+    "For launch_app, extract params:\n"
+    '  {"app_name": "<name of application>"}\n\n'
+    "For summarize_document, extract params:\n"
+    "  (no params needed, summarization happens on the latest uploaded document)\n\n"
+    "If the user's intent is clear but some required params are missing, set needs_clarification to "
+    "a list of the missing field names and the conversation will ask for them.\n"
+    "If all required params are present or intent is chat, set needs_clarification to an empty list.\n"
+    "IMPORTANT: Only classify as a task intent if the user explicitly asks for it. "
+    "Ambiguous statements like 'I need to remember something' should be classified as 'chat' "
+    "or as the appropriate task with needs_clarification filled."
+)
+
+
+_TASK_KEYWORDS = {
+    "create_excel": ["create an excel", "create a spreadsheet", "make an excel", "excel file", "spreadsheet", "re-create excel", "recreate excel"],
+    "create_reminder": ["remind", "reminder", "remember", "to-do", "todo", "don't forget", "set a reminder"],
+    "create_note": ["create a note", "write this down", "save this", "jot down", "take a note", "make a note"],
+    "search_files": ["search for", "find file", "look for", "locate file", "search my"],
+    "launch_app": ["open ", "launch ", "start "],
+    "summarize_document": ["summarize", "summary of", "summarise", "give me a summary"],
+}
+
+
+def _fast_classify_intent(user_message: str) -> dict | None:
+    """Fast keyword check. Returns chat-intent dict if definitely not a task, None if LLM is needed."""
+    text = user_message.lower().strip()
+
+    for _intent, keywords in _TASK_KEYWORDS.items():
+        for kw in keywords:
+            if kw in text:
+                return None  # might be a task — let LLM extract params
+
+    return {"intent": "chat", "params": {}, "needs_clarification": []}
+
+
+async def classify_intent(user_message: str) -> dict:
+    prompt = f"{INTENT_PROMPT}\n\nUser message: {user_message}"
+    result = await _extraction_llm_call(prompt)
+    if not result:
+        return {"intent": "chat", "params": {}, "needs_clarification": []}
+    try:
+        cleaned = result.strip()
+        if cleaned.startswith("```"):
+            lines = cleaned.split("\n")
+            cleaned = "\n".join(l for l in lines if not l.startswith("```"))
+        data = json.loads(cleaned)
+        if data.get("intent") in (
+            "chat", "create_note", "create_reminder", "create_excel",
+            "search_files", "launch_app", "summarize_document",
+        ):
+            return data
+    except (json.JSONDecodeError, KeyError, TypeError):
+        pass
+    return {"intent": "chat", "params": {}, "needs_clarification": []}
+
+
 # --- LangGraph nodes ---
 
 def retrieve_memory_node(state: GraphState) -> dict:

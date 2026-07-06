@@ -3,6 +3,13 @@ import type { MessageData, Attachment } from "@/lib/api";
 
 export type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 
+export interface PendingAction {
+  actionId: string;
+  actionType: string;
+  description: string;
+  params: Record<string, unknown>;
+}
+
 interface ChatState {
   activeConversationId: string | null;
   messages: MessageData[];
@@ -11,6 +18,7 @@ interface ChatState {
   connectionState: ConnectionState;
   connectionError: string | null;
   pendingAttachments: Attachment[];
+  pendingAction: PendingAction | null;
 
   setActiveConversation: (id: string | null) => void;
   setMessages: (messages: MessageData[]) => void;
@@ -23,6 +31,8 @@ interface ChatState {
   addPendingAttachment: (att: Attachment) => void;
   removePendingAttachment: (id: string) => void;
   clearPendingAttachments: () => void;
+  setPendingAction: (action: PendingAction | null) => void;
+  clearPendingAction: () => void;
   reset: () => void;
 }
 
@@ -34,6 +44,7 @@ const initialState = {
   connectionState: "disconnected" as ConnectionState,
   connectionError: null,
   pendingAttachments: [],
+  pendingAction: null as PendingAction | null,
 };
 
 export const useChatStore = create<ChatState>((set) => ({
@@ -78,6 +89,10 @@ export const useChatStore = create<ChatState>((set) => ({
     })),
 
   clearPendingAttachments: () => set({ pendingAttachments: [] }),
+
+  setPendingAction: (action) => set({ pendingAction: action }),
+
+  clearPendingAction: () => set({ pendingAction: null }),
 
   reset: () => set({
     ...initialState,

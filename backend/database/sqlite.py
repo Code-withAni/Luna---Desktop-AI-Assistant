@@ -52,6 +52,16 @@ class Message(Base):
     created_at = Column(DateTime, default=_utcnow)
 
 
+class Reminder(Base):
+    __tablename__ = "reminders"
+
+    id = Column(String(36), primary_key=True, default=generate_id)
+    content = Column(String(500), nullable=False)
+    due_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=_utcnow)
+    completed = Column(DateTime, nullable=True)
+
+
 def init_db():
     Base.metadata.create_all(engine)
     print("SQLite schema initialized")

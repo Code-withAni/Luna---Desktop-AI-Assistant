@@ -2,18 +2,26 @@ import { useEffect, useRef } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { MessageBubble } from "@/components/MessageBubble";
 import { EmptyState } from "@/components/EmptyState";
+import { ConfirmationCard } from "@/components/ConfirmationCard";
 import { useChatStore } from "@/stores/chatStore";
+import type { PendingAction } from "@/stores/chatStore";
 
 interface ChatAreaProps {
   assistantName?: string;
   userName?: string;
   hasConversations?: boolean;
+  pendingAction?: PendingAction | null;
+  onApproveAction?: () => void;
+  onDenyAction?: () => void;
 }
 
 export function ChatArea({
   assistantName = "Luna",
   userName,
   hasConversations = false,
+  pendingAction,
+  onApproveAction,
+  onDenyAction,
 }: ChatAreaProps) {
   const { messages, streamingContents, streamingConversations, activeConversationId } = useChatStore();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -26,9 +34,9 @@ export function ChatArea({
       const el = scrollRef.current;
       el.scrollTop = el.scrollHeight;
     }
-  }, [messages, currentStreamingContent]);
+  }, [messages, currentStreamingContent, pendingAction]);
 
-  if (messages.length === 0) {
+  if (messages.length === 0 && !pendingAction) {
     return (
       <EmptyState
         assistantName={assistantName}
@@ -62,6 +70,14 @@ export function ChatArea({
             isStreaming
             streamingContent={currentStreamingContent}
             assistantName={assistantName}
+          />
+        )}
+
+        {pendingAction && onApproveAction && onDenyAction && (
+          <ConfirmationCard
+            action={pendingAction}
+            onApprove={onApproveAction}
+            onDeny={onDenyAction}
           />
         )}
       </div>
